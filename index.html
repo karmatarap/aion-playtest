@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en" data-playtest="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#091920">
+<title>Private playtest</title>
+<style>
+html,body{margin:0;background:#091920}
+#invitation{position:fixed;inset:0;z-index:999;overflow:auto;display:grid;place-items:center;text-align:center;
+  color:#ffedc7;background:radial-gradient(ellipse at 50% 32%,#19383d,transparent 60%),linear-gradient(155deg,#0b2028,#071219)}
+#invitation section{max-width:480px;padding:32px 24px}
+#invitation svg{width:min(38vw,24vh,166px);height:auto;filter:drop-shadow(0 5px 10px #020e14)}
+#invitation .disc{transform-origin:center;animation:go 12s linear infinite}
+#invitation .kicker{color:#a2dbd0;font:600 11px/1.4 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.23em;margin-top:24px}
+#invitation h1{margin:12px 0 15px;font:normal clamp(31px,5vw,53px)/1.1 Georgia,serif;color:#ffedc7}
+#invitation p{margin:12px auto 0;font:17px/1.5 Georgia,serif;color:#dfdfd5;text-wrap:balance}
+#invitation .track{width:min(230px,80%);height:3px;margin:24px auto;background:#dbbe832f}
+#invitation .bar{height:100%;background:#e5c27e;transition:width .3s;width:0}
+#invitation .meter{font:500 13px/1.4 system-ui,sans-serif;letter-spacing:.06em;color:#a2dbd0}
+#invitation button{margin-top:22px;font:16px Georgia,serif;padding:12px 24px;border-radius:28px;border:1px solid #d7ba7b;color:#ffedc7;background:#102832;cursor:pointer}
+@keyframes go {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#invitation .disc{animation:none}}
+</style>
+</head>
+<body>
+<main id="invitation">
+<section>
+<svg viewBox="0 0 176 176" fill="none" stroke="#e5c486" aria-hidden="true">
+  <circle cx="88" cy="88" r="84" stroke-opacity=".4"/>
+  <circle cx="88" cy="88" r="78"/>
+  <circle cx="88" cy="88" r="72" stroke-width="7" stroke-dasharray="1 6.54"/>
+  <circle cx="88" cy="88" r="63"/>
+  <circle cx="88" cy="88" r="43" stroke-opacity=".5"/>
+  <path d="M88 12L126 88L88 164L50 88Z M15 88H161M88 15V161" stroke-opacity=".65"/>
+  <g class="disc"><path d="M88 26L95 88L88 118L81 88Z" fill="#e5c486"/>
+  <path d="M88 26V113L93 88Z" fill="#826643" stroke="none"/></g>
+  <circle cx="88" cy="88" r="10" fill="#15353e"/>
+  <circle cx="88" cy="88" r="4" stroke="none" fill="#a0ecd4"/>
+</svg>
+<div class="kicker">Private playtest &nbsp; · &nbsp; 01</div>
+<h1>Invitation required</h1>
+<p>Open the complete link from the person who invited you, including everything after the #.</p>
+<div class="track" hidden><div class="bar"></div></div>
+<div class="meter" role="status"></div>
+<button hidden>Try again</button>
+<noscript><p>Enable JavaScript to open this invitation.</p></noscript>
+</section>
+</main>
+<script>
+;(async()=>{
+  const files = [{"src":"c849fd14cc07aee2f525-0.bin","size":195086},{"src":"c849fd14cc07aee2f525-1.bin","size":9253612},{"src":"c849fd14cc07aee2f525-2.bin","size":9194160},{"src":"c849fd14cc07aee2f525-3.bin","size":8660069},{"src":"c849fd14cc07aee2f525-4.bin","size":8347071},{"src":"c849fd14cc07aee2f525-5.bin","size":8503536},{"src":"c849fd14cc07aee2f525-6.bin","size":8322967},{"src":"c849fd14cc07aee2f525-7.bin","size":407515}]
+  const gate = document.getElementById('invitation')
+  const get = sel => gate.querySelector(sel)
+  const raw = location.hash.slice(1)
+  if(!/^[a-zA-Z0-9_-]{43}$/.test(raw))return
+  const show = (title,details,again=false)=>{
+    get('h1').textContent=title
+    get('p').textContent=details
+    get('.meter').textContent=''
+    get('.track').hidden=true
+    get('button').hidden=!again
+  }
+  get('button').onclick=()=>location.reload()
+  if(!window.DecompressionStream || !window.crypto?.subtle) {
+    show('Open in a browser','Open the full link in a recent version of Safari, Chrome, Firefox or Edge.')
+    return
+  }
+  const total=files.reduce((n,f)=>n+f.size,0)
+  let received=0
+  function meter(){
+    const percent=Math.floor(received*100/total)
+    get('.bar').style.width=percent+'%'
+    get('.meter').textContent=percent===100 ? 'Preparing the harbour…' : percent+'% · '+Math.ceil(total/1048576)+' MB'
+  }
+  const bytes=Uint8Array.from(atob(raw.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
+  const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
+  async function openPart({src,size}){
+    const res=await fetch('./'+src,{referrerPolicy:'no-referrer'})
+    if(!res.ok)throw Error('Network')
+    const packet=new Uint8Array(await res.arrayBuffer())
+    if(packet.length!==size)throw Error('Interrupted')
+    const plain=await crypto.subtle.decrypt({
+      name:'AES-GCM',iv:packet.slice(0,12),additionalData:new TextEncoder().encode(src)
+    },key,packet.subarray(12))
+    received+=size
+    meter()
+    return new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip')))
+  }
+  function run(blob){
+    return new Promise((resolve,reject)=>{
+      const script=document.createElement('script')
+      const url=URL.createObjectURL(blob)
+      const finish=()=>{URL.revokeObjectURL(url);script.remove()}
+      script.onload=()=>{finish();resolve()}
+      script.onerror=()=>{finish();reject(Error('Load'))}
+      script.src=url
+      document.body.append(script)
+    })
+  }
+  show('Opening invitation','Checking your link…')
+  try {
+    const shell=await (await openPart(files[0])).text()
+    const parsed=new DOMParser().parseFromString(shell,'text/html')
+    document.title=parsed.title
+    document.head.append(...parsed.head.querySelectorAll('style'))
+    document.body.append(...parsed.body.childNodes)
+    show('The Bell of Aion','Click or tap to walk and talk. Open ? for controls and feedback.')
+    get('.track').hidden=false
+    meter()
+    // Decompress in pairs so a phone doesn't have to hold every script at once.
+    for(let i=1;i<files.length;i+=2){
+      const parts = await Promise.all(files.slice(i,i+2).map(async file=>{
+        const response=await openPart(file)
+        return new Blob([await response.arrayBuffer()],{type:'text/javascript'})
+      }))
+      for(const part of parts)await run(part)
+    }
+    let ticks=0
+    const loading=setInterval(()=>{
+      if(document.body.dataset.ready){
+        clearInterval(loading)
+        gate.remove()
+      }else if(++ticks===450){
+        clearInterval(loading)
+        show('The harbour took too long','Try reloading in a desktop browser.',true)
+      }
+    },100)
+  }catch(e){
+    if(!received && e.name==='OperationError')show('Invitation not recognised','Ask your host for a new link. Make sure to include the entire invitation.')
+    else show('Download interrupted','Check your connection, then try loading the game again.',true)
+  }
+})()
+</script>
+</body></html>
